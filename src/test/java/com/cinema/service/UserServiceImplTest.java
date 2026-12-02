@@ -13,6 +13,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.junit.jupiter.api.BeforeEach;
 
 import java.util.Optional;
 
@@ -21,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -33,8 +36,17 @@ class UserServiceImplTest {
     @MockitoBean
     private TicketRepository tickets;
 
+    @MockitoBean
+    private PasswordEncoder passwordEncoder;
+
     @Autowired
     private UserService service;
+
+    @BeforeEach
+    void configurePasswordEncoder() {
+        lenient().when(passwordEncoder.encode(org.mockito.ArgumentMatchers.anyString()))
+                .thenAnswer(invocation -> "bcrypt-" + invocation.getArgument(0));
+    }
 
     /** Проверяет, что при регистрации создаётся конкретный подкласс пользователя, соответствующий переданной роли. */
     @Test
@@ -45,6 +57,7 @@ class UserServiceImplTest {
 
         assertInstanceOf(ManagerUser.class, user);
         assertEquals(UserRole.MANAGER, user.getRole());
+        assertEquals("bcrypt-pw", user.getPassword());
     }
 
     /** Проверяет отказ в регистрации пользователя с уже существующим логином. */
@@ -80,6 +93,7 @@ class UserServiceImplTest {
         assertEquals("Сидоров", result.getLastName());
         assertEquals("s@i.ru", result.getEmail());
         assertEquals(UserRole.CUSTOMER, result.getRole());
+        assertEquals("bcrypt-pw1", result.getPassword());
     }
 
     /** Проверяет запрет удаления пользователя, у которого есть купленные билеты. */

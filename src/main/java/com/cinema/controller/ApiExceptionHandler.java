@@ -5,8 +5,11 @@ import com.cinema.exception.DuplicateResourceException;
 import com.cinema.exception.ErrorResponse;
 import com.cinema.exception.InvalidRequestException;
 import com.cinema.exception.ResourceNotFoundException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -21,6 +24,8 @@ import java.util.stream.Collectors;
  */
 @RestControllerAdvice
 public class ApiExceptionHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
 
     @ExceptionHandler(ResourceNotFoundException.class)
     public ResponseEntity<ErrorResponse> handleNotFound(ResourceNotFoundException exception) {
@@ -75,7 +80,20 @@ public class ApiExceptionHandler {
         );
     }
 
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ErrorResponse> handleAccessDenied(AccessDeniedException exception) {
+        return build(
+                HttpStatus.FORBIDDEN,
+                "Доступ запрещён",
+                exception.getMessage(),
+                "Для выполнения операции необходима другая роль пользователя."
+        );
+    }
+
     private ResponseEntity<ErrorResponse> build(HttpStatus status, String error, String message, String hint) {
+        if (status.is4xxClientError()) {
+            log.warn("Отклонён API-запрос: status={}, error={}, message={}", status.value(), error, message);
+        }
         return ResponseEntity.status(status).body(new ErrorResponse(status.value(), error, message, hint));
     }
 }

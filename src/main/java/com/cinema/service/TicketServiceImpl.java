@@ -8,6 +8,8 @@ import com.cinema.model.User;
 import com.cinema.repository.TicketRepository;
 import com.cinema.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,6 +22,8 @@ import java.util.Optional;
 @Transactional
 @RequiredArgsConstructor
 public class TicketServiceImpl implements TicketService {
+
+    private static final Logger log = LoggerFactory.getLogger(TicketServiceImpl.class);
 
     private final TicketRepository tickets;
     private final UserRepository users;
@@ -93,7 +97,10 @@ public class TicketServiceImpl implements TicketService {
                     "Выберите другой свободный билет: GET /api/tickets?sessionCode=...&status=AVAILABLE."
             );
         }
-        return tickets.save(ticket);
+        Ticket soldTicket = tickets.save(ticket);
+        log.info("Покупка билета: ticket={}, customer={}, session={}",
+                number, login, ticket.getSessionCode());
+        return soldTicket;
     }
 
     /** Удаляет билет, только если он имеет статус AVAILABLE. Запрещено удалять проданные билеты. */

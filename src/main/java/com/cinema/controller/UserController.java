@@ -8,6 +8,7 @@ import com.cinema.service.UserService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -30,18 +31,21 @@ public class UserController {
     private final UserService service;
 
     /** Возвращает список всех пользователей или фильтрует по роли ADMIN/MANAGER/CUSTOMER (HTTP 200). */
+    @PreAuthorize("hasRole('ADMIN')")
     @GetMapping
     public List<User> findAll(@RequestParam(required = false) UserRole role) {
         return role == null ? service.findAll() : service.findByRole(role);
     }
 
     /** Возвращает пользователя по логину или выбрасывает ResourceNotFoundException (HTTP 200 / 404). */
+    @PreAuthorize("hasRole('ADMIN')")
     @GetMapping("/{login}")
     public User findById(@PathVariable String login) {
         return service.findById(login);
     }
 
     /** Регистрирует нового пользователя с заданной ролью и возвращает его (HTTP 201 Created). */
+    @PreAuthorize("hasRole('ADMIN')")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public User create(@Valid @RequestBody UserCreateRequest request) {
@@ -56,6 +60,7 @@ public class UserController {
     }
 
     /** Обновляет данные существующего пользователя по логину и возвращает изменённую версию (HTTP 200). */
+    @PreAuthorize("hasRole('ADMIN')")
     @PutMapping("/{login}")
     public User update(@PathVariable String login, @Valid @RequestBody UserUpdateRequest request) {
         return service.update(
@@ -68,6 +73,7 @@ public class UserController {
     }
 
     /** Удаляет пользователя по логину. Тело ответа пустое (HTTP 204 No Content). */
+    @PreAuthorize("hasRole('ADMIN')")
     @DeleteMapping("/{login}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable String login) {
