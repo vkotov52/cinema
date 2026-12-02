@@ -28,7 +28,9 @@
 | **`service`** | **Бизнес-логика.** Каждый сервис состоит из интерфейса и реализации (`*ServiceImpl`), которая содержит проверки правил, транзакции (`@Transactional`) и работу с репозиториями. | `FilmService`, `SessionServiceImpl`, `TicketServiceImpl`, `ReportServiceImpl`, `Statistics` |
 | **`exception`** | Собственные исключения и формат ответа об ошибке. | `CinemaException`, `ResourceNotFoundException`, `DuplicateResourceException`, `BusinessRuleException`, `InvalidRequestException`, `ErrorResponse` |
 | **`controller`** | REST-контроллеры. Принимают запросы, передают их сервисам и возвращают результат в JSON. Содержат только HTTP-логику. | `FilmController`, `TicketController`, `ReportController`, `ApiExceptionHandler` и др. |
-| **`controller.dto`** | Входные запросы (Java `record`) с аннотациями валидации. | `FilmCreateRequest`, `FilmUpdateRequest`, `SessionCreateRequest`, `BuyTicketRequest` и др. |
+| **`security`** | Авторизация по данным из `user_account`, BCrypt-миграция старых паролей и аудит входов. | `CustomUserDetailsService`, `PasswordHashMigrationRunner`, `BootstrapAdminRunner`, `AuthenticationAuditListener` |
+| **`config`** | Конфигурация Spring Security и OpenAPI. | `SecurityConfig`, `OpenApiConfig` |
+| **`controller.dto`** | Входные запросы (Java `record`) с аннотациями валидации. | `FilmCreateRequest`, `FilmUpdateRequest`, `SessionCreateRequest`, `UserCreateRequest` и др. |
 
 Ответы API возвращают сущности модели в формате JSON, входные данные принимаются через DTO.
 
@@ -70,9 +72,44 @@
 | `/api/genres` | `GET`, `POST`, `GET /{code}`, `PUT /{code}`, `DELETE /{code}` | Справочник жанров |
 | `/api/films` | `GET ?title=&genreCode=`, `POST`, `GET /{code}`, `PUT /{code}`, `DELETE /{code}` | Каталог фильмов с фильтрами |
 | `/api/sessions` | `GET ?hallCode=`, `POST`, `GET /{code}`, `PUT /{code}`, `DELETE /{code}` | Расписание сеансов (билеты генерируются при `POST`; `PUT` меняет только фильм и цену) |
-| `/api/tickets` | `GET ?sessionCode=&status=&customerLogin=`, `GET /seat?sessionCode=&row=&seat=`, `GET /{number}`, `POST /{number}/purchase`, `DELETE /{number}` | Просмотр, покупка (в теле запроса передаётся `login` покупателя) и удаление свободных билетов |
+| `/api/tickets` | `GET ?sessionCode=&status=&customerLogin=`, `GET /seat?sessionCode=&row=&seat=`, `GET /{number}`, `POST /{number}/purchase`, `DELETE /{number}` | Просмотр, покупка от имени текущего пользователя и удаление свободных билетов |
 | `/api/users` | `GET ?role=`, `POST`, `GET /{login}`, `PUT /{login}`, `DELETE /{login}` | Управление учётными записями (роль при обновлении не меняется) |
 | `/api/reports` | `GET /sessions/{code}/revenue`, `GET /films/sold-tickets`, `GET /statistics` | Выручка сеанса, продажи по фильмам, общая статистика |
+
+---
+
+### Авторизация и роли
+
+* Используется Spring Security с HTTP Basic Authentication.
+* Пользователи загружаются из существующей таблицы PostgreSQL `user_account` через `UserRepository` и `CustomUserDetailsService`.
+* Пароли хранятся в BCrypt. `UserServiceImpl` хеширует пароль при регистрации и обновлении.
+* `PasswordHashMigrationRunner` при запуске автоматически переводит ранее сохранённые пароли открытым текстом в BCrypt. Уже хешированные значения повторно не изменяются.
+* `SecurityFilterChain` требует аутентификацию для REST API; Swagger UI и OpenAPI-документация доступны без входа.
+
+### Матрица доступа:
+
+| Действие | CUSTOMER | MANAGER | ADMIN |
+|---|:---:|:---:|:---:|
+| Просмотр фильмов, сеансов, залов, жанров и мест | Да | Да | Да |
+| Покупка билета | Да | Да | Да |
+| Добавление и изменение фильмов и сеансов | Нет | Да | Да |
+| Удаление фильмов и сеансов | Нет | Нет | Да |
+| Управление пользователями | Нет | Нет | Да |
+| Добавление и изменение залов и жанров | Нет | Да | Да |
+| Удаление залов, жанров и свободных билетов | Нет | Нет | Да |
+| Просмотр отчётов | Нет | Да | Да |
+
+### Первоначальное создание администратора
+
+При запуске приложения автоматически проверяется, есть ли в таблице `user_account` пользователь с ролью `ADMIN`. Если администратора ещё нет, приложение создаёт его со следующими данными:
+
+* Логин: `admin`
+* Пароль: `admin` (в базе сохраняется BCrypt-хеш)
+* Email: `admin@cinema.local`
+
+### Логирование
+
+SLF4J используется в коде, Logback — как реализация. Сообщения выводятся в консоль и в `logs/cinema.log`. Записываются успешные/неуспешные попытки входа, покупки билетов и ошибки API. Пароли и заголовки авторизации не логируются.
 
 ---
 
@@ -113,7 +150,8 @@
 | `HallServiceImplTest` | Создание зала, запрет смены схемы мест и удаления зала с сеансами |
 | `SessionServiceImplTest` | Генерация билетов, запрет пересечения сеансов, обновление цены только у свободных билетов, запрет смены фильма при проданных билетах |
 | `TicketServiceImplTest` | Смена статуса при покупке, запрет повторной продажи, запрет удаления проданного билета |
-| `UserServiceImplTest` | Создание наследников `User` в зависимости от роли, запрет дубликата логина и удаления пользователя с билетами |
+| `UserServiceImplTest` | Создание наследников `User` в зависимости от роли, BCrypt-вызов при регистрации/обновлении, запрет дубликата логина и удаления пользователя с билетами |
+| `CustomUserDetailsServiceTest` | Загрузка пользователя из `UserRepository`, преобразование роли в `ROLE_*`, отказ для неизвестного логина |
 | `ReportServiceImplTest` | Статистика, выручка сеанса, продажи по фильмам |
 | `FilmControllerTest` | HTTP-коды ответов, формат ответа об ошибке (404, 409, 400), валидация тела запроса |
 | `ApiExceptionHandlerTest` | Соответствие каждого собственного исключения своему HTTP-статусу |

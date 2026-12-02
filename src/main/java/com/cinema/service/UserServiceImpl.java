@@ -12,6 +12,7 @@ import com.cinema.model.UserRole;
 import com.cinema.repository.TicketRepository;
 import com.cinema.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,6 +26,7 @@ public class UserServiceImpl implements UserService {
 
     private final UserRepository users;
     private final TicketRepository tickets;
+    private final PasswordEncoder passwordEncoder;
 
     /** Регистрирует нового пользователя после проверки уникальности логина. Создаёт конкретный подкласс (AdminUser, ManagerUser, CustomerUser) в зависимости от роли. */
     @Override
@@ -42,7 +44,9 @@ public class UserServiceImpl implements UserService {
                     "Выберите другой логин."
             );
         }
-        return users.save(createUser(role, login, password, lastName, firstName, email));
+        User user = createUser(role, login, password, lastName, firstName, email);
+        user.setPassword(passwordEncoder.encode(password));
+        return users.save(user);
     }
 
     /** Возвращает список всех пользователей. */
@@ -74,7 +78,7 @@ public class UserServiceImpl implements UserService {
     @Override
     public User update(String login, String password, String lastName, String firstName, String email) {
         User user = findById(login);
-        user.setPassword(password);
+        user.setPassword(passwordEncoder.encode(password));
         user.setLastName(lastName);
         user.setFirstName(firstName);
         user.setEmail(email);
